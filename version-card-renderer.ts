@@ -55,7 +55,7 @@ export function renderVersionCard(releases: readonly VersionCardRelease[], theme
         }
       },
     };
-  }, { mode: "gpu", themeDirectory,
+  }, { mode: "auto", themeDirectory,
     bodyFontPath: themeDirectory && existsSync(join(themeDirectory, "font/HYWH-65W.ttf"))
       ? join(themeDirectory, "font/HYWH-65W.ttf") : join(builtinResourceDirectory("games/miao/common"), "font/HYWH-65W.ttf"),
     titleFontPath: themeDirectory && existsSync(join(themeDirectory, "font/NZBZ.ttf"))

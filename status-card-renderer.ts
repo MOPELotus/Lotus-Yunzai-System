@@ -601,7 +601,7 @@ export async function renderStatusCard(model: StatusCardModel, theme: Theme, inl
   const render = (factor: number) => renderPng(Math.ceil(width * factor), Math.ceil(height * factor), ctx => {
     ctx.scale(factor, factor);
     draw(ctx);
-  }, "gpu", { allowHalfScale: factor === 4 });
+  }, "auto", { allowHalfScale: factor === 4 });
   const full = await render(scale);
   if (inlineImageByteLimit === undefined || full.png.byteLength <= inlineImageByteLimit) return full;
   if (nativeImageRasterScale() === 4 && !full.reducedScaleReason) {

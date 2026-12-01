@@ -310,5 +310,5 @@ export function renderStatusMonitor(samples: readonly StatusMonitorSample[], ena
       }
       ctx.restore();
     },
-  }), { mode: "gpu" });
+  }), { mode: "auto" });
 }
