@@ -21,3 +21,5 @@
 已接入 Valkey 时，`#状态Pro` 显示最近一小时的连接数趋势。FastFetch 信息从本机读取，包括系统、硬件、包数量、登录 Shell 和已连接显示端的分辨率。
 
 站点测试默认关闭。若要在 `#状态Pro` 中查看 HTTP 状态和延迟，请在 `config/system-status.yaml` 将 `networkProbesEnabled` 设为 `true`，并设置 `psTestSites.show: pro` 和 `psTestSites.list`。列表项沿用 `name`、`url` 和 `useProxy`，地址使用公网 HTTPS。代理站点使用显式配置的 `psTestSites.proxy`。
+
+来源：Gitee yeyang52/yenai-plugin@9d99f62357dca212f6bc1b709095e689a2f392ed。同步范围：状态页网络探测增加15秒缓存（上限16组）、并发请求合并与后台刷新，保留既有SSRF校验、显式启用与探测超时，单次取消不影响其他等待者。

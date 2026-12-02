@@ -33,3 +33,22 @@ test("禁止本地、私有、环回、文档和 IPv4 映射地址", () => {
   expect(isPublicProbeAddress("1.1.1.1")).toBe(true);
   expect(isPublicProbeAddress("2606:4700::1111")).toBe(true);
 });
+
+
+test("probe reads share work, return stale data while refreshing and isolate caller cancellation", async () => {
+  const { createStatusProbeReader } = await import("./status-network-probes.ts");
+  let now = 0, calls = 0;
+  let gate = Promise.withResolvers<number>();
+  const read = createStatusProbeReader(async () => { calls++; return gate.promise; }, () => now);
+  const config = { networkProbesEnabled: true, psTestSites: { show: true, list: [{ name: "test", url: "https://one.example.test" }] } };
+  const controller = new AbortController();
+  const cancelled = read(config, controller.signal), retained = read(config);
+  controller.abort(); expect(await cancelled).toBeUndefined(); expect(calls).toBe(1);
+  gate.resolve(204); const first = await retained; expect(first?.rows[0]?.[1]).toStartWith("HTTP 204");
+  expect(await read(config)).toBe(first); expect(calls).toBe(1);
+  now = 15001; gate = Promise.withResolvers<number>();
+  expect(await read(config)).toBe(first); expect(await read(config)).toBe(first); expect(calls).toBe(2);
+  gate.resolve(200); await new Promise(resolve => setTimeout(resolve, 0));
+  expect((await read(config))?.rows[0]?.[1]).toStartWith("HTTP 200");
+  expect(await read({ ...config, networkProbesEnabled: false })).toBeUndefined();
+});

@@ -115,7 +115,7 @@ async function probeStatus(target: URL, signal: AbortSignal, proxy?: string) {
   });
 }
 
-export async function collectProbeResults(config: Record<string, unknown>, requestSignal?: AbortSignal, open = probeStatus) {
+async function collectUncachedProbeResults(config: Record<string, unknown>, requestSignal?: AbortSignal, open = probeStatus) {
   const settings = statusProbeSettings(config);
   if (!settings || requestSignal?.aborted) return;
   const timeout = AbortSignal.timeout(settings.timeout);
@@ -142,4 +142,44 @@ export async function collectProbeResults(config: Record<string, unknown>, reque
   if (requestSignal?.aborted) return;
   const results = settings.list.map(({ name }, position) => rows[position] ?? [name, $t("status-network-probes.text_e512cf016f")] as const);
   return { title: $t("status-network-probes.text_c2b7d1d160"), icon: "网络", rows: results } as const satisfies StatusDetailSection;
+}
+
+
+// Adapted from Yenai 9d99f623 Network.js: bounded single-flight reads and stale refresh.
+export function createStatusProbeReader(open = probeStatus, now = Date.now) {
+  type Result = Awaited<ReturnType<typeof collectUncachedProbeResults>>;
+  const cache = new Map<string, { until: number; value?: Result; task?: Promise<Result> }>();
+  return async (config: Record<string, unknown>, signal?: AbortSignal): Promise<Result> => {
+    const settings = statusProbeSettings(config);
+    if (!settings || signal?.aborted) return;
+    const key = JSON.stringify(settings);
+    let entry = cache.get(key);
+    if (!entry) {
+      if (cache.size >= 16) cache.delete(cache.keys().next().value!);
+      entry = { until: 0 }; cache.set(key, entry);
+    }
+    if (entry.until > now()) return entry.value;
+    if (!entry.task) {
+      const current = entry;
+      current.task = collectUncachedProbeResults(config, undefined, open).then(result => {
+        current.value = result; current.until = now() + 15_000; return result;
+      }).catch(() => { current.until = now() + 30_000; return current.value; })
+        .finally(() => { current.task = undefined; });
+    }
+    if (entry.value) return entry.value;
+    const task = entry.task!;
+    if (!signal) return task;
+    return new Promise(resolve => {
+      const stop = () => { signal.removeEventListener("abort", stop); resolve(undefined); };
+      signal.addEventListener("abort", stop, { once: true });
+      if (signal.aborted) return stop();
+      void task.then(result => { signal.removeEventListener("abort", stop); resolve(signal.aborted ? undefined : result); });
+    });
+  };
+}
+const readers = new WeakMap<typeof probeStatus, ReturnType<typeof createStatusProbeReader>>();
+export function collectProbeResults(config: Record<string, unknown>, signal?: AbortSignal, open = probeStatus) {
+  let read = readers.get(open);
+  if (!read) { read = createStatusProbeReader(open); readers.set(open, read); }
+  return read(config, signal);
 }
