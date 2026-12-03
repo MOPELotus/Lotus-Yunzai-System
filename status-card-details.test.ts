@@ -62,3 +62,9 @@ test("仅启用普通网络图设置时公开带去标识的网速趋势，Pro �
   expect(pro.redisHistory).toBeUndefined();
   expect(pro.details?.map(section => section.title) ?? []).not.toContain("FastFetch");
 });
+
+test("Redis processed command totals retain readable grouping", async () => {
+  const model = await collectStatusCard({ accounts: [], redis: { databases: [], commands: 123456789 } }, true,
+    { showFastFetch: false, showRedisInfo: true, processLoad: { show: false }, systemResources: [] });
+  expect(model.details?.flatMap(section => section.rows).some(row => row[1] === "123,456,789")).toBe(true);
+});

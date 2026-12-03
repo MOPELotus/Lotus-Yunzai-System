@@ -207,7 +207,7 @@ function redisRows(redis: RuntimeStatusRedis): StatusDetailSection["rows"] {
     [$t("status-card-details.text_5f76b2bf82"), $t("status-card-details.text_84cb5350f1", { "value1": value("version"), "value2": value("uptime") })],
     [$t("status-card-details.text_7d8f8c37ec"), $t("status-card-details.text_7252c30a04", { "value1": used === undefined ? "—" : bytes(used), "percentage": percentage, "value3": redis.peakMemory === undefined ? "—" : bytes(redis.peakMemory), "value4": redis.maxMemory ? $t("status-card-details.text_84bd004d86") + bytes(redis.maxMemory) : "" })],
     [$t("status-card-details.text_a5574109f0"), $t("status-card-details.text_01c7744ff5", { "value1": value("clients"), "value2": value("blocked"), "value3": value("connections") })],
-    [$t("status-card-details.text_5f99b7a110"), String(value("commands"))],
+    [$t("status-card-details.text_5f99b7a110"), redis.commands !== undefined ? new Intl.NumberFormat("en-US").format(redis.commands) : "—"],
     ...redis.databases.map(db => [`db${db.index}`, $t("status-card-details.text_2f517a7f21", { "keys": db.keys, "expires": db.expires, "averageTtl": db.averageTtl })] as const),
   ];
 }

@@ -1,3 +1,4 @@
+import { statusNetworkAxis } from "./status-network-axis.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("system", messageCatalog.messages);
@@ -484,7 +485,7 @@ function historyChart(model: StatusCardModel, theme: Theme): StatusChart[] {
   }));
   const palette = theme.style.chartColors;
   if (network) candidates.push({
-    title: $t("status-card-renderer.text_0cd22cdd85"), icon: "网络", axes: value => (value / 1024).toFixed(1) + " KiB/s",
+    title: $t("status-card-renderer.text_0cd22cdd85"), icon: "网络", axes: statusNetworkAxis(network.flatMap(row => row.values ?? [])),
     series: [{ label: $t("status-card-renderer.text_9e07e3c053"), color: palette[0]! }, { label: $t("status-card-renderer.text_4673a23061"), color: palette[1 % palette.length]! }], history: network,
   });
   const redis = model.redisHistory?.filter(row => Number.isSafeInteger(row.at)).map(({ at, redisClients }) => ({

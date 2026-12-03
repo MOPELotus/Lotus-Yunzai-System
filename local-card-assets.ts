@@ -28,7 +28,7 @@ export async function loadCardFont(root: string, path: string) {
   const known = fonts.get(file);
   if (known) return known;
   const name = "Lotus Card " + createHash("sha256").update(file).digest("hex").slice(0, 12);
-  FontLibrary.use(name, [file]);
+  FontLibrary.load(name, [file]);
   fonts.set(file, name);
   return name;
 }
