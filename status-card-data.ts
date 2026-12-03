@@ -1,3 +1,4 @@
+import { statusCpuModel } from "./status-cpu-model.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("system", messageCatalog.messages);
@@ -114,7 +115,7 @@ export async function collectStatusCard(snapshot: RuntimeStatusSnapshot, pro: bo
   const resources: StatusResource[] = [];
   if (load !== undefined) {
     resources.push({ title: "CPU", percent: load,
-      ...(pro && { detail: cores[0]?.model, info: [$t("status-card-data.text_190c51debe", { "length": cores.length })] }) });
+      ...(pro && { detail: statusCpuModel(cores[0]?.model ?? ""), info: [$t("status-card-data.text_190c51debe", { "length": cores.length })] }) });
   }
   if (total > 0 && used >= 0 && used <= total) {
     const cache = usedWithCache - used;

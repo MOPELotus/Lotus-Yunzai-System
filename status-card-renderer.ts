@@ -376,17 +376,18 @@ function drawResource(ctx: Context, theme: Theme, resource: StatusResource, inde
 function sectionHeader(ctx: Context, theme: DrawTheme, height: number, y: number, panelHeight: number, symbol: Icon, title: string) {
   glass(ctx, theme, height, 25, y, theme.columnWidth - 50, panelHeight);
   icon(ctx, theme, symbol, 46, y + 16, 20);
-  font(ctx, theme, 18, 700);
-  ctx.fillStyle = "#000";
+  font(ctx, theme, 18, 800);
+  ctx.fillStyle = "#263b58";
   text(ctx, title, 73, y + 33, undefined, true);
-  ctx.strokeStyle = "#707070da";
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = "rgba(95, 112, 135, 0.2)";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
   ctx.beginPath();
   ctx.moveTo(36, y + 51);
   ctx.lineTo(theme.columnWidth - 36, y + 51);
   ctx.stroke();
-  ctx.setLineDash([]);
+  ctx.fillStyle = "rgba(95, 112, 135, 0.42)";
+  ctx.fillRect(36, y + 50, 34, 2);
 }
 
 const detailHeight = (section: StatusDetailSection) => 72 + section.rows.reduce((height, row) =>

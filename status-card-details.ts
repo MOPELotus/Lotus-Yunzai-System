@@ -1,3 +1,4 @@
+import { statusCpuModel } from "./status-cpu-model.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("system", messageCatalog.messages);
@@ -267,7 +268,7 @@ async function systemDetails(gpu: readonly StatusResource[]) {
     linux ? linuxPackageCounts() : "",
     linux ? linuxDisplayModes() : "",
   ]);
-  const cpu = label(cpus()[0]?.model ?? "");
+  const cpu = label(statusCpuModel(cpus()[0]?.model ?? ""));
   const shell = shellName();
   const host = [...new Set([vendor, product].filter(Boolean))].join(" · ");
   return { title: "FastFetch", icon: "系统", rows: [
