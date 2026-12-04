@@ -10,9 +10,8 @@ import { statusSettingsRecord } from "./status-card-style.ts";
 import { renderStatusMonitor, statusMonitorText } from "./status-monitor-renderer.ts";
 import { publicVersionChanges, versionCardSections, type RuntimeVersion } from "./version-card-data.ts";
 import { loadVersionCardTheme, renderVersionCard } from "./version-card-renderer.ts";
-import { isSystemHelpAlias } from "./help-command.ts";
+import { isSystemHelpAlias, systemHelpReply } from "./help-command.ts";
 
-const helpUrl = "https://www.lotusshared.cn/yunzai/";
 
 export type { RuntimeStatusAccount, RuntimeStatusSnapshot } from "./status-card-data.ts";
 export type { StatusPhotoStorage } from "./status-photo-ledger.ts";
@@ -249,7 +248,7 @@ export function createModule({ messageStatistics, runtimeDiagnostics, runtimeVer
 
   async function fallback(message: string, context: OriginalPhotoContext & { readonly normalizedMessage?: string }) {
     const input = message.trim();
-    if (isSystemHelpAlias(context.normalizedMessage ?? input)) return $t("index.text_47ea7e256d", { "helpUrl": helpUrl });
+    if (isSystemHelpAlias(context.normalizedMessage ?? input)) return systemHelpReply();
     if (/^状态(?:[Pp]ro)?$/u.test(input)) {
       const config = await readStatusConfig();
       if (config?.defaultState !== true) return;
@@ -281,7 +280,7 @@ export function createModule({ messageStatistics, runtimeDiagnostics, runtimeVer
       "#统计": messageStatistics ?? (() => $t("index.text_12ead09c08")),
       "#版本": (_args = "", context?: StatisticsContext) =>
         runtimeVersion && context && context.message_type !== "terminal" ? versionCard() : versionSummary(runtimeVersion),
-      "#帮助": () => $t("index.text_47ea7e256d", { "helpUrl": helpUrl }),
+      "#帮助": () => systemHelpReply(),
       "#诊断": (args = "", context?: DiagnosticsContext) => {
         const summary = diagnostics();
         return args.trim() && context?.isMaster !== true ? summary : withRuntime(summary, context);
