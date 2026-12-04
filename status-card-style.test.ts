@@ -31,12 +31,15 @@ test("普通与 Pro 沿用旧昵称渐变、状态徽标、圆环阈值和图表
   expect(parseStatusGradient("gradient:90deg, #000 70%, #fff 40%")).toBeUndefined();
 });
 
-test("旧多列高度门槛和单列偏好生效，面板完整显示", () => {
-  expect(statusPanelLayout([250, 250, 250], true).columns).toBe(1);
-  expect(statusPanelLayout([500, 500, 650], true).columns).toBe(2);
-  expect(statusPanelLayout([800, 800, 800, 800], true).columns).toBe(3);
-  expect(statusPanelLayout([1300, 1300, 1300, 1300], true).columns).toBe(4);
-  expect(statusPanelLayout([1300, 1300, 1300, 1300], false).columns).toBe(1);
-  expect(statusPanelLayout([900, 500, 500], true).placements)
-    .toEqual([{ column: 0, y: 40 }, { column: 1, y: 40 }, { column: 1, y: 560 }]);
+test("按实际高度每四千像素分列，上限四列且单面板不截断", () => {
+  expect(statusPanelLayout([500, 500, 650], true).columns).toBe(1);
+  expect(statusPanelLayout([1800, 1800, 1800], true).columns).toBe(2);
+  expect(statusPanelLayout([2900, 2900, 2900], true).columns).toBe(3);
+  expect(statusPanelLayout([4000, 4000, 4000, 4000, 4000], true).columns).toBe(4);
+  expect(statusPanelLayout([4000, 4000, 4000, 4000], false).columns).toBe(1);
+  for (const heights of [[1800,1800,1800],[2900,2900,2900],[4000,4000,4000,4000,4000]]) {
+    const layout=statusPanelLayout(heights,true);
+    expect(layout.placements).toHaveLength(heights.length);
+    for (const [i,p] of layout.placements.entries()) expect(p.y+heights[i]!).toBeLessThanOrEqual(layout.footerY);
+  }
 });

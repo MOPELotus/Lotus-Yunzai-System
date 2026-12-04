@@ -8,7 +8,7 @@ import { arch, availableParallelism, cpus, release, totalmem } from "node:os";
 import { basename } from "node:path";
 import { promisify } from "node:util";
 import { setTimeout } from "node:timers/promises";
-import { readStatusIoCounters, statusIoRates, type StatusIoCounters } from "./status-monitor-io.ts";
+import { readStatusIoCounters, statusIoRates, statusDiskDeviceRates, type StatusIoCounters } from "./status-monitor-io.ts";
 import type { RuntimeStatusRedis, StatusResource } from "./status-card-data.ts";
 
 export interface StatusDetailSection {
@@ -300,12 +300,12 @@ export async function collectStatusDetails(config: Record<string, unknown>, redi
       return processRows(previous, current, after - before, processConfig);
     })() : [],
   ]);
-  const disk = statusIoRates(first.disk, last.disk);
+  const disks = statusDiskDeviceRates(first.disk, last.disk, config.hideIdleDiskIo !== false);
   const network = statusIoRates(first.network, last.network);
   const traffic = totalTraffic(last.network);
   const sections: StatusDetailSection[] = [];
-  if (volumes.length || disk) sections.push({ title: $t("status-card-details.text_f1a586cb6b"), icon: "磁盘", rows: [...volumes,
-    ...(disk ? [[$t("status-card-details.text_6acb471003"), $t("status-card-details.text_a6880fdafb", { "value1": bytes(disk[0]), "value2": bytes(disk[1]) })] as const] : [])] });
+  if (volumes.length || disks.length) sections.push({ title: $t("status-card-details.text_f1a586cb6b"), icon: "磁盘", rows: [...volumes,
+    ...disks.map(({name, rates}) => [[$t("status-card-details.text_6acb471003"), label(name)].join(" · "), rates ? $t("status-card-details.text_a6880fdafb", { "value1": bytes(rates[0]), "value2": bytes(rates[1]) }) : "—"] as const)] });
   if (network || traffic) sections.push({ title: $t("status-card-details.text_a4e0c07e95"), icon: "网络", rows: [
     ...(network ? [[$t("status-card-details.text_c6252615ab"), $t("status-card-details.text_d3de1e9672", { "value1": bytes(network[0]), "value2": bytes(network[1]) })] as const] : []),
     ...(traffic ? [[$t("status-card-details.text_d5834c7625"), $t("status-card-details.text_c554419494", { "value1": bytes(traffic[0]), "value2": bytes(traffic[1]) })] as const] : []),

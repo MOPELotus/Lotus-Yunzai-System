@@ -397,7 +397,7 @@ function drawDetails(ctx: Context, theme: DrawTheme, height: number, section: St
   sectionHeader(ctx, theme, height, y, detailHeight(section), section.icon, section.title);
   let baseline = y + 75;
   for (const [index, [label, value, percent]] of section.rows.entries()) {
-    font(ctx, theme, 14, 700);
+    font(ctx, theme, 14);
     ctx.fillStyle = "#34343d";
     text(ctx, label, 49, baseline, 165);
     font(ctx, theme, 14);
@@ -506,7 +506,7 @@ export function statusPanelLayout(panelHeights: readonly number[], startColumn: 
   const heights = panelHeights.map(panel => panel + sectionGap);
   const total = heights.reduce((a, b) => a + b, 0);
   const fullHeight = topMargin + total + footerHeight;
-  const targetCount = startColumn ? fullHeight > 4500 ? 4 : fullHeight > 2900 ? 3 : fullHeight > 1700 ? 2 : 1 : 1;
+  const targetCount = startColumn ? Math.min(4, Math.max(1, Math.ceil(fullHeight / 4000))) : 1;
   const columns = Math.min(Math.max(1, heights.length), targetCount);
   const placements: { column: number; y: number }[] = [];
   let column = 0;

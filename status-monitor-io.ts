@@ -99,3 +99,18 @@ export function statusIoRates(before?: DeviceSnapshot, after?: DeviceSnapshot): 
   const rates = [Number(first) / (milliseconds / 1000), Number(second) / (milliseconds / 1000)] as const;
   if (rates.every(value => Number.isFinite(value) && value <= Number.MAX_SAFE_INTEGER)) return rates;
 }
+
+/** Keep unknown measurements visible; only a verified zero/zero pair is idle. */
+export function statusDiskDeviceRates(before?: DeviceSnapshot, after?: DeviceSnapshot, hideIdle = true) {
+  const devices = new Set([...before?.counters.keys() ?? [], ...after?.counters.keys() ?? []]);
+  return [...devices].flatMap(device => {
+    const previous = before?.counters.get(device), current = after?.counters.get(device);
+    const rates = previous && current && before && after ? statusIoRates(
+      { at: before.at, counters: new Map([[device, previous]]) },
+      { at: after.at, counters: new Map([[device, current]]) },
+    ) : undefined;
+    if (hideIdle && rates?.[0] === 0 && rates[1] === 0) return [];
+    const name = device.split('/').at(-1)?.replace(/:\d+$/u, '') ?? device;
+    return [{ name, rates }];
+  });
+}
