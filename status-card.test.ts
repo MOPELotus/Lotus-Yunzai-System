@@ -5,58 +5,29 @@ import { join } from "node:path";
 import { createModule } from "./index.ts";
 import { loadStatusCardTheme } from "./status-card-renderer.ts";
 
-test("状态 Pro 只接受宿主准入的主人私聊或授权终端，无旧素材保留文字", async () => {
+test("默认状态和 Pro 别名向所有普通会话提供完整来源，缺素材时保留文字诊断", async () => {
   const directory = await mkdtemp(join(tmpdir(), "lotus-status-missing-"));
   const previous = process.env.LOTUS_SYSTEM_STATUS_THEME_DIR;
   process.env.LOTUS_SYSTEM_STATUS_THEME_DIR = directory;
   try {
-    const allowed: string[] = [];
+    const calls: boolean[] = [];
     const { commands, aliases, fallback } = createModule({
-      runtimeStatus(context, pro) {
-        allowed.push(`${context.message_type}:${pro}`);
-        if (context.runtimeDiagnosticsScope === "milky") return;
-        return { accounts: [] };
-      },
+      runtimeStatus(_context, pro) { calls.push(pro); return { accounts: [] }; },
       async messageStatistics(args) { return `统计：${args}`; },
     });
-    const owner = { message_type: "private", isMaster: true, self_id: 41, user_id: 42 } as const;
-    const ordinary = { ...owner, isMaster: false };
-    expect(await commands["#状态Pro"]("", ordinary)).toContain("仅供");
-    expect(await commands["#状态Pro"]("", { ...owner, message_type: "group" })).toContain("仅供");
-    expect(await commands["#状态Pro"]("", { ...owner, self_id: undefined })).toContain("仅供");
-    expect(await commands["#状态Pro"]("", { ...owner, self_id: -1 })).toContain("仅供");
-    expect(await commands["#状态Pro"]("", {
-      message_type: "terminal", isMaster: false, runtimeDiagnosticsScope: "milky",
-    })).toContain("仅供");
-    expect(allowed).toEqual([]);
-
-    expect(await commands["#状态Pro"]("", owner)).toContain("Lotus-Yunzai 运行诊断");
-    expect(await commands["#状态Pro"]("", { message_type: "terminal", isMaster: true })).toContain("Lotus-Yunzai 运行诊断");
-    expect(await commands["#状态Pro"]("", { ...ordinary, runtimeDiagnosticsScope: "milky" })).toContain("当前会话无法");
-    expect(await commands["#状态"]("", ordinary)).toContain("Lotus-Yunzai 正在运行");
-    expect(aliases).toEqual({
-      "#状态pro": "#状态Pro",
-      "#help": "#帮助",
-      "#星铁帮助": "#帮助",
-      "#星铁help": "#帮助",
-      "#绝区零帮助": "#帮助",
-      "#绝区零help": "#帮助",
-      "#自动签到帮助": "#帮助",
-    });
-    expect(commands["#帮助"]()).toBe("点击查看帮助：\nhttps://www.lotusshared.cn/yunzai/");
-    for (const input of ["帮助", "/菜单", "#星铁说明", "#绝区零功能"]) {
-      expect(await fallback(input, ordinary)).toBe(commands["#帮助"]());
+    for (const message_type of ["group", "private", "terminal"] as const) {
+      const context = { message_type, isMaster: false, self_id: 41, user_id: 42 };
+      expect(await commands["#状态"]("", context)).toContain("运行诊断");
+      expect(await commands["#状态Pro"]("", context)).toContain("运行诊断");
     }
-    expect(await commands["#状态Pro"]("多余参数", owner)).toBe("用法：#状态Pro。");
-    for (const name of ["#椰奶状态", "#椰奶状态Pro", "#椰奶状态pro", "#椰奶监控"]) {
-      expect(Object.hasOwn(commands, name)).toBe(false);
-      expect(Object.hasOwn(aliases, name)).toBe(false);
-    }
-    expect(await commands["#状态"]("用户 42", owner)).toBe("统计：用户 42");
-    expect(allowed).toEqual(["private:true", "terminal:true", "private:true"]);
+    expect(calls).toEqual(Array(6).fill(true));
+    expect(await commands["#状态"]("", { message_type: "private", isMaster: false, isDelegated: true })).toBeUndefined();
+    expect(calls).toHaveLength(6);
+    expect(aliases["#状态pro"]).toBe("#状态Pro");
+    expect(await commands["#状态"]("用户 42", { message_type: "group", isMaster: false })).toBe("统计：用户 42");
+    expect(await fallback("帮助", { message_type: "group", isMaster: false })).toBe(commands["#帮助"]());
   } finally {
-    if (previous === undefined) delete process.env.LOTUS_SYSTEM_STATUS_THEME_DIR;
-    else process.env.LOTUS_SYSTEM_STATUS_THEME_DIR = previous;
+    if (previous === undefined) delete process.env.LOTUS_SYSTEM_STATUS_THEME_DIR; else process.env.LOTUS_SYSTEM_STATUS_THEME_DIR = previous;
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -153,58 +124,26 @@ test("裸旧状态按全局 defaultState 分流，核心状态统计和其它消
   }
 });
 
-test("按旧规则开放裸状态 Pro，noPro 生效时所有 Pro 拼法旁路", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "lotus-status-pro-config-"));
+test("裸状态仍受 defaultState 控制，旧 noPro 不会切断完整状态及 Pro 别名", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lotus-status-alias-"));
   const config = join(directory, "state.yaml");
-  const previousConfig = process.env.LOTUS_SYSTEM_STATUS_CONFIG;
-  const previousTheme = process.env.LOTUS_SYSTEM_STATUS_THEME_DIR;
-  process.env.LOTUS_SYSTEM_STATUS_CONFIG = config;
-  process.env.LOTUS_SYSTEM_STATUS_THEME_DIR = directory;
+  const previousConfig = process.env.LOTUS_SYSTEM_STATUS_CONFIG, previousTheme = process.env.LOTUS_SYSTEM_STATUS_THEME_DIR;
+  process.env.LOTUS_SYSTEM_STATUS_CONFIG = config; process.env.LOTUS_SYSTEM_STATUS_THEME_DIR = directory;
   try {
-    const scopes: string[] = [];
-    const { commands, fallback } = createModule({
-      async messageStatistics(args) { return `统计：${args}`; },
-      runtimeStatus(context, pro) {
-        scopes.push(`${context.message_type}:${context.runtimeStatusScope}:${pro}`);
-        return { accounts: [] };
-      },
-    });
-    const oneBot = { message_type: "private", isMaster: true, self_id: 51, user_id: 52, runtimeStatusScope: "onebot" } as const;
-    const milky = { ...oneBot, isMaster: false, runtimeStatusScope: "milky", runtimeDiagnosticsScope: "milky" } as const;
-    const terminal = { message_type: "terminal", isMaster: true, runtimeStatusScope: "terminal" } as const;
-    const ordinary = { ...oneBot, isMaster: false };
-    const groupOwner = { ...oneBot, message_type: "group" } as const;
-    expect(await fallback("状态pro", oneBot)).toBeUndefined();
-    expect(await commands["#状态Pro"]("", ordinary)).toContain("仅供");
-    expect(await commands["#状态Pro"]("", groupOwner)).toContain("仅供");
-    expect(scopes).toEqual([]);
-
-    expect(await commands["#状态Pro"]("", oneBot)).toContain("运行诊断");
-    await writeFile(config, "defaultState: true\n");
-    expect(await fallback("状态Pro", milky)).toContain("运行诊断");
-    expect(await fallback("状态pro", milky)).toContain("运行诊断");
-    expect(await commands["#状态Pro"]("", terminal)).toContain("运行诊断");
-    expect(scopes).toEqual(["private:onebot:true", "private:milky:true", "private:milky:true", "terminal:terminal:true"]);
-    expect(await fallback("状态pro 额外参数", milky)).toBeUndefined();
-    expect(await fallback("椰奶状态Pro", oneBot)).toBeUndefined();
-    expect(await fallback("状态debug", oneBot)).toBeUndefined();
-    expect(await fallback("状态prodebug", groupOwner)).toBeUndefined();
-
+    const full: boolean[] = [];
+    const { commands, fallback } = createModule({ runtimeStatus(_context, pro) { full.push(pro); return { accounts: [] }; } });
+    const group = { message_type: "group", isMaster: false, self_id: 51, user_id: 52 } as const;
+    await writeFile(config, "defaultState: false\nnoPro: true\n");
+    expect(await fallback("状态Pro", group)).toBeUndefined();
+    expect(await commands["#状态"]("", group)).toContain("运行诊断");
+    expect(await commands["#状态Pro"]("", group)).toContain("运行诊断");
     await writeFile(config, "defaultState: true\nnoPro: true\n");
-    expect(await commands["#状态Pro"]("", oneBot)).toBeUndefined();
-    expect(await fallback("状态pro", oneBot)).toBeUndefined();
-    expect(await fallback("状态Pro", milky)).toBeUndefined();
-    expect(await fallback("状态", oneBot)).toContain("正在运行");
-    expect(await commands["#状态"]("群 777", oneBot)).toBe("统计：群 777");
-    expect(commands["#诊断"]("", ordinary)).toContain("运行诊断");
-    expect(scopes).toHaveLength(4);
-    await writeFile(config, "noPro: [invalid\n");
-    expect(await commands["#状态Pro"]("", terminal)).toBeUndefined();
+    for (const alias of ["状态", "状态Pro", "状态pro"]) expect(await fallback(alias, group)).toContain("运行诊断");
+    expect(full).toEqual(Array(5).fill(true));
+    expect(await fallback("状态prodebug", group)).toBeUndefined();
   } finally {
-    if (previousConfig === undefined) delete process.env.LOTUS_SYSTEM_STATUS_CONFIG;
-    else process.env.LOTUS_SYSTEM_STATUS_CONFIG = previousConfig;
-    if (previousTheme === undefined) delete process.env.LOTUS_SYSTEM_STATUS_THEME_DIR;
-    else process.env.LOTUS_SYSTEM_STATUS_THEME_DIR = previousTheme;
+    if (previousConfig === undefined) delete process.env.LOTUS_SYSTEM_STATUS_CONFIG; else process.env.LOTUS_SYSTEM_STATUS_CONFIG = previousConfig;
+    if (previousTheme === undefined) delete process.env.LOTUS_SYSTEM_STATUS_THEME_DIR; else process.env.LOTUS_SYSTEM_STATUS_THEME_DIR = previousTheme;
     await rm(directory, { recursive: true, force: true });
   }
 });

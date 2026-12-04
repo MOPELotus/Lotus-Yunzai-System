@@ -2,7 +2,7 @@ import { createTranslator as createTextTranslator } from "../../packages/i18n/in
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("system", messageCatalog.messages);
 import { collectStatusCard, type RuntimeStatusSnapshot } from "./status-card-data.ts";
-import { loadStatusCardTheme, renderStatusCard, statusCardThemeDirectory } from "./status-card-renderer.ts";
+import { loadStatusCardTheme, renderStatusCard, statusCardThemeDirectory, StatusCardImageLimitError } from "./status-card-renderer.ts";
 import { readStatusConfig, readStatusOriginal } from "./status-background.ts";
 import { createStatusPhotoLedger, type StatusPhotoStorage } from "./status-photo-ledger.ts";
 import { createStatusMonitor, statusMonitorSettings, type StatusMonitorStorage } from "./status-monitor.ts";
@@ -129,15 +129,6 @@ export function createModule({ messageStatistics, runtimeDiagnostics, runtimeVer
 
   let rendering = false;
   async function statusCard(context: DiagnosticsContext, pro: boolean, fallback: () => string, config?: Record<string, unknown>) {
-    const { message_type, isMaster, self_id, user_id, runtimeDiagnosticsScope } = context;
-    const ownerTerminal = message_type === "terminal" && isMaster === true;
-    const ownerPrivate = message_type === "private" &&
-      typeof self_id === "number" && Number.isSafeInteger(self_id) && self_id > 0 &&
-      typeof user_id === "number" && Number.isSafeInteger(user_id) && user_id > 0 &&
-      (isMaster === true || runtimeDiagnosticsScope === "milky");
-    if (pro && !ownerTerminal && !ownerPrivate) {
-      return $t("index.text_b2bbf4f815");
-    }
     if (context.privateCredentialSignal?.aborted || signal?.aborted || context.isDelegated) return;
     if (rendering) return fallback();
     rendering = true;
@@ -165,7 +156,8 @@ export function createModule({ messageStatistics, runtimeDiagnostics, runtimeVer
         type: "delivery" as const, message,
         onDelivered: (id: number) => photos.delivered(context, context.message_id, id, photo),
       };
-    } catch {
+    } catch (error) {
+      if (error instanceof StatusCardImageLimitError) return error.message;
       return fallback();
     } finally {
       rendering = false;
@@ -179,7 +171,7 @@ export function createModule({ messageStatistics, runtimeDiagnostics, runtimeVer
     const summary = $t("index.text_907d967137", { "version": Bun.version });
     if (args.trim()) return summary;
     const fallback = () => withRuntime(summary, context);
-    return runtimeStatus && context && context.message_type !== "terminal" ? statusCard(context, false, fallback, config) : fallback();
+    return runtimeStatus && context ? statusCard(context, true, () => withRuntime(diagnostics(), context), config) : fallback();
   }
 
   function renderProStatus(config: Record<string, unknown>, context?: DiagnosticsContext) {
@@ -189,9 +181,8 @@ export function createModule({ messageStatistics, runtimeDiagnostics, runtimeVer
 
   async function proStatus(args = "", context?: DiagnosticsContext) {
     const config = await readStatusConfig();
-    if (!config || config.noPro === true) return;
     if (args.trim()) return $t("index.text_f07d382151");
-    return renderProStatus(config, context);
+    return renderProStatus(config ?? {}, context);
   }
 
   async function statusMonitor(args = "", context?: DiagnosticsContext) {
@@ -253,8 +244,7 @@ export function createModule({ messageStatistics, runtimeDiagnostics, runtimeVer
       const config = await readStatusConfig();
       if (config?.defaultState !== true) return;
       if (input === "状态") return status("", context, config);
-      if (config.noPro === true) return;
-      return renderProStatus(config, context);
+      return renderProStatus(config ?? {}, context);
     }
     return originalPhoto(input, context);
   }

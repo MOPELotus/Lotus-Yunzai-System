@@ -43,3 +43,13 @@ test("按实际高度每四千像素分列，上限四列且单面板不截断",
     for (const [i,p] of layout.placements.entries()) expect(p.y+heights[i]!).toBeLessThanOrEqual(layout.footerY);
   }
 });
+
+test('status detail wrapping preserves full content and grapheme clusters instead of ellipsizing',async()=>{
+ const {statusWrappedLines}=await import('./status-card-renderer.ts');
+ const input='GPU NVIDIA RTX A4000 · 显存 7.0 GiB / 16.0 GiB 👨‍👩‍👧‍👦';
+ const lines=statusWrappedLines(input,12,s=>[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(s)].length);
+ expect(lines.join('')).toBe(input);expect(lines.length).toBeGreaterThan(1);expect(lines.at(-1)).toContain('👨‍👩‍👧‍👦');
+ expect(lines.some(s=>s.includes('…'))).toBe(false);
+ expect(statusWrappedLines('显存 8.5 GiB / 16.0 GiB',15,s=>s.length).some(line=>line.includes('16.0'))).toBe(true);
+ expect(statusWrappedLines('A\nB',20,s=>s.length)).toEqual(['A','B']);
+});

@@ -6,7 +6,8 @@ import { builtinResourceDirectory } from "../../lib/builtin-resources.ts";
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { nativeImageRasterScale, renderPng } from "@lotus-yunzai/skia";
+import { renderPng } from "@lotus-yunzai/skia";
+import { prepareBuiltinFonts } from "../../packages/skia/builtin-fonts.ts";
 import { Canvas, type CanvasRenderingContext2D as Context, type Image } from "skia-canvas";
 import { loadCardFont, loadCardImage } from "./local-card-assets.ts";
 import { loadStatusBackground, readStatusConfig, statusBackdrop, type StatusPhoto } from "./status-background.ts";
@@ -83,6 +84,28 @@ function text(ctx: Context, value: string, x: number, y: number, width?: number,
     ctx.strokeText(value, x, y);
     ctx.restore();
   }
+}
+
+export function statusWrappedLines(value: string, width: number, measure: (text: string) => number): string[] {
+  if (!(width > 0) || !Number.isFinite(width)) throw new RangeError('status-wrap-width');
+  const lines: string[] = [];
+  const separator = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  for (const paragraph of value.split('\n')) {
+    let line = '';
+    for (const token of paragraph.match(/\s+|[^\s]+/gu) ?? []) {
+      if (line && measure(line + token) > width) { lines.push(line); line = ''; }
+      if (measure(token) <= width) { line += token; continue; }
+      for (const {segment} of separator.segment(token)) {
+        if (line && measure(line + segment) > width) { lines.push(line); line = ''; }
+        line += segment;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+function wrapped(ctx: Context, value: string, width: number) {
+  return statusWrappedLines(value, width, text => ctx.measureText(text).width);
 }
 
 function duration(seconds: number) {
@@ -332,7 +355,7 @@ function progressColor(theme: Theme, percent: number, index: number) {
   return percent >= 90 ? progressHigh : percent >= 80 ? progressMedium : progressLow[index % progressLow.length]!;
 }
 
-function drawResource(ctx: Context, theme: Theme, resource: StatusResource, index: number, x: number, y: number) {
+function drawResource(ctx: Context, theme: Theme, resource: StatusResource, index: number, x: number, y: number, lines: {detail: string[]; info: string[]}) {
   const percent = Math.min(100, Math.max(0, resource.percent));
   const cy = y + 55;
   ctx.save();
@@ -365,11 +388,11 @@ function drawResource(ctx: Context, theme: Theme, resource: StatusResource, inde
   text(ctx, resource.title, x, y + 138, undefined, true);
   font(ctx, theme, 12);
   ctx.fillStyle = "#5f5d5d";
-  if (resource.detail) text(ctx, resource.detail, x, y + 158, 143);
+  const detailLines = lines.detail;
+  for (const [index, value] of detailLines.entries()) text(ctx, value, x, y + 158 + index * 22);
   ctx.fillStyle = "#2f4f4f";
-  for (const [line, value] of (resource.info ?? []).entries()) {
-    text(ctx, value, x, y + (resource.detail ? 180 : 158) + line * 22, 143);
-  }
+  const infoLines = lines.info;
+  for (const [index, value] of infoLines.entries()) text(ctx, value, x, y + 158 + (detailLines.length + index) * 22);
   ctx.restore();
 }
 
@@ -390,30 +413,34 @@ function sectionHeader(ctx: Context, theme: DrawTheme, height: number, y: number
   ctx.fillRect(36, y + 50, 34, 2);
 }
 
-const detailHeight = (section: StatusDetailSection) => 72 + section.rows.reduce((height, row) =>
-  height + (row[2] === undefined ? 26 : 40), 0);
+function detailRows(ctx: Context, section: StatusDetailSection, columnWidth: number) {
+  return section.rows.map(([label, value, percent]) => {
+    const labels = wrapped(ctx, label, 165), values = wrapped(ctx, value, columnWidth - 285);
+    return { labels, values, percent, height: Math.max(labels.length, values.length) * 26 + (percent === undefined ? 0 : 14) };
+  });
+}
 
-function drawDetails(ctx: Context, theme: DrawTheme, height: number, section: StatusDetailSection, y: number) {
-  sectionHeader(ctx, theme, height, y, detailHeight(section), section.icon, section.title);
+function drawDetails(ctx: Context, theme: DrawTheme, height: number, section: StatusDetailSection, y: number, rows: ReturnType<typeof detailRows>) {
+  font(ctx, theme, 14);
+  sectionHeader(ctx, theme, height, y, 72 + rows.reduce((sum, row) => sum + row.height, 0), section.icon, section.title);
   let baseline = y + 75;
-  for (const [index, [label, value, percent]] of section.rows.entries()) {
+  for (const [index, row] of rows.entries()) {
     font(ctx, theme, 14);
     ctx.fillStyle = "#34343d";
-    text(ctx, label, 49, baseline, 165);
-    font(ctx, theme, 14);
+    for (const [line, value] of row.labels.entries()) text(ctx, value, 49, baseline + line * 26);
     ctx.fillStyle = section.icon === "redis" ? theme.style.redisValueColor : "#272a39";
-    text(ctx, value, 231, baseline, theme.columnWidth - 285);
-    if (percent !== undefined) {
+    for (const [line, value] of row.values.entries()) text(ctx, value, 231, baseline + line * 26);
+    if (row.percent !== undefined) {
       const width = theme.columnWidth - 278;
-      rounded(ctx, 231, baseline + 9, width, 5, 2.5);
+      const barY = baseline + (Math.max(row.labels.length, row.values.length) - 1) * 26 + 9;
+      rounded(ctx, 231, barY, width, 5, 2.5);
       ctx.fillStyle = "#b2b4bf70";
       ctx.fill();
-      rounded(ctx, 231, baseline + 9, width * Math.max(0, Math.min(1, percent / 100)), 5, 2.5);
-      ctx.fillStyle = progressColor(theme, percent, index);
+      rounded(ctx, 231, barY, width * Math.max(0, Math.min(1, row.percent / 100)), 5, 2.5);
+      ctx.fillStyle = progressColor(theme, row.percent, index);
       ctx.fill();
-      baseline += 14;
     }
-    baseline += 26;
+    baseline += row.height;
   }
 }
 
@@ -531,16 +558,23 @@ export function statusPanelLayout(panelHeights: readonly number[], startColumn: 
   return { placements, columns: column + 1, footerY: topMargin + Math.max(maximum, used) };
 }
 
+export class StatusCardImageLimitError extends RangeError {
+  constructor() { super($t("status-card-renderer.text_e6032cd017")); }
+}
+
 export async function renderStatusCard(model: StatusCardModel, theme: Theme, inlineImageByteLimit?: number) {
+  prepareBuiltinFonts();
   const meter = new Canvas(1, 1).getContext("2d");
   meter.fontSynthesis = false;
   const resources = model.resources.filter(resource => Number.isFinite(resource.percent));
   const rowSize = resources.length === 5 ? 5 : 4;
   const columnWidth = rowSize === 5 ? 800 : logicalWidth;
-  const resourceRows: { items: StatusResource[]; height: number }[] = [];
+  const resourceRows: { items: StatusResource[]; height: number; layouts: {detail:string[];info:string[]}[] }[] = [];
   for (let index = 0; index < resources.length; index += rowSize) {
     const items = resources.slice(index, index + rowSize);
-    resourceRows.push({ items, height: 192 + 22 * Math.max(0, ...items.map(row => row.info?.length ?? 0)) });
+    font(meter, theme, 12);
+    const layouts=items.map(row=>({detail:row.detail ? wrapped(meter,row.detail,143):[],info:(row.info??[]).flatMap(value=>wrapped(meter,value,143))}));
+    resourceRows.push({ items, layouts, height: Math.max(192, ...layouts.map(row => 170 + 22 * (row.detail.length+row.info.length))) });
   }
   type Panel = { height: number; draw: (ctx: Context, theme: DrawTheme, height: number, y: number) => void };
   const panels: Panel[] = model.accounts.map(account => {
@@ -553,17 +587,19 @@ export async function renderStatusCard(model: StatusCardModel, theme: Theme, inl
     panels.push({ height: panelHeight, draw(ctx, layoutTheme, height, y) {
       sectionHeader(ctx, layoutTheme, height, y, panelHeight, $t("status-card-renderer.text_daa6d02a55"), $t("status-card-renderer.text_c85c789152"));
       let rowY = y + 62;
-      for (const [row, { items, height }] of resourceRows.entries()) {
+      for (const [row, { items, height, layouts }] of resourceRows.entries()) {
         for (const [column, resource] of items.entries()) {
           const x = 36 + (columnWidth - 72) * (column + 0.5) / items.length;
-          drawResource(ctx, layoutTheme, resource, row * rowSize + column, x, rowY);
+          drawResource(ctx, layoutTheme, resource, row * rowSize + column, x, rowY, layouts[column]!);
         }
         rowY += height;
       }
     } });
   }
   for (const section of model.details ?? []) {
-    panels.push({ height: detailHeight(section), draw: (ctx, layoutTheme, height, y) => drawDetails(ctx, layoutTheme, height, section, y) });
+    font(meter, theme, 14);
+    const rows=detailRows(meter,section,columnWidth);
+    panels.push({ height: 72+rows.reduce((sum,row)=>sum+row.height,0), draw: (ctx, layoutTheme, height, y) => drawDetails(ctx, layoutTheme, height, section, y, rows) });
   }
   for (const chart of historyChart(model, theme)) {
     panels.push({ height: historyHeight, draw: (ctx, layoutTheme, height, y) => drawHistory(ctx, layoutTheme, height, chart, y) });
@@ -603,12 +639,8 @@ export async function renderStatusCard(model: StatusCardModel, theme: Theme, inl
   const render = (factor: number) => renderPng(Math.ceil(width * factor), Math.ceil(height * factor), ctx => {
     ctx.scale(factor, factor);
     draw(ctx);
-  }, "auto", { allowHalfScale: factor === 4 });
+  }, "auto");
   const full = await render(scale);
   if (inlineImageByteLimit === undefined || full.png.byteLength <= inlineImageByteLimit) return full;
-  if (nativeImageRasterScale() === 4 && !full.reducedScaleReason) {
-    const reduced = await render(2);
-    if (reduced.png.byteLength <= inlineImageByteLimit) return reduced;
-  }
-  throw new RangeError($t("status-card-renderer.text_e6032cd017"));
+  throw new StatusCardImageLimitError();
 }
