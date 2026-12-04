@@ -6,7 +6,7 @@ const helpAlias = /^(?:#(?:原神|星铁|绝区零)?|\/)?(?:命令|帮助|菜单
 
 export function isSystemHelpAlias(message: string): boolean {
   const input = message.trim();
-  return helpAlias.test(input) || /^(?:#(?:星布谷地|杏鲍菇)|planet|pp|p)\s*(?:社区)?(?:帮助|help|命令|菜单|说明|功能|指令|使用说明)$/iu.test(input);
+  return helpAlias.test(input) || /^(?:[&＆]|#(?:星布谷地|杏鲍菇)|planet|pp|p)\s*(?:社区)?(?:帮助|help|命令|菜单|说明|功能|指令|使用说明)$/iu.test(input);
 }
 
 export function systemHelpReply(): string {
