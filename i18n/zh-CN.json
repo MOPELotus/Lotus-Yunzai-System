@@ -178,7 +178,8 @@
     "version-card-data.text_c453df6435": "（有本地修改）",
     "version-card-renderer.text_2da3906a24": "版本信息",
     "status-card-renderer.text_3867834e77": "Lotus-Yunzai",
-    "status-card-renderer.text_d41c915582": "Created By Lotus-Yunzai"
+    "status-card-renderer.text_d41c915582": "Created By Lotus-Yunzai",
+    "status-card-details.network-interface.label": "监控网卡"
   },
   "parameters": {
     "index.text_8bb0d9bfa9": {

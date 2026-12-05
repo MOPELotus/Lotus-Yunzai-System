@@ -177,3 +177,15 @@ test("恢复旧 CPU/RAM 和吞吐历史，新监控仅保存核验过的聚合�
   expect(statusMonitorText(samples)).toContain("磁盘　读 2.0B/s　写 6.0B/s");
   expect(storage.value).not.toMatch(/another|fixture|extra/u);
 });
+
+test('explicit network interface history does not reuse aggregate samples', async () => {
+  const keys: string[] = [];
+  const monitor = createStatusMonitor({ enabled: true, limit: 2, interval: 60_000, persist: true, networkInterface: 'lo' }, {
+    storage: { async get(key) { keys.push(key); return null; }, async set(key) { keys.push(key); } },
+    readCpu: () => ({ idle: 0, total: 100 }), readRam: async () => 1, readIo: async () => ({}),
+  });
+  await monitor.snapshot();
+  await monitor.tick();
+  await monitor.dispose();
+  expect(keys).toEqual(['history:interface:lo', 'history:interface:lo']);
+});

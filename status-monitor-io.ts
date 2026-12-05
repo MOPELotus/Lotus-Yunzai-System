@@ -10,6 +10,7 @@ type Counters = ReadonlyMap<string, readonly [bigint, bigint]>;
 interface DeviceSnapshot {
   readonly at: number;
   readonly counters: Counters;
+  readonly interfaces?: readonly string[];
 }
 
 export interface StatusIoCounters {
@@ -36,23 +37,26 @@ export function diskSectorCounters(raw: string) {
 }
 
 async function deviceSnapshot(directory: string, identityFile: string,
-  read: (entry: string) => Promise<readonly [bigint, bigint]>): Promise<DeviceSnapshot | undefined> {
+  read: (entry: string) => Promise<readonly [bigint, bigint]>, selected = ""): Promise<DeviceSnapshot | undefined> {
   if ((await statfs(directory)).type !== sysfsMagic) return;
   const entries = await readdir(directory);
   if (entries.length > 512) return;
-  const rows = await Promise.all(entries.map(async name => {
+  const explicit = selected && entries.includes(selected) ? selected : "";
+  const active: string[] = [];
+  const rows = await Promise.all(entries.filter(name => !explicit || name === explicit).map(async name => {
     const path = join(directory, name);
     const canonical = resolve(directory, await readlink(path));
     // Lower devices account for the I/O of upper virtual devices such as bridges, VLAN, dm and md.
-    if (!canonical.startsWith("/sys/devices/") || canonical.startsWith("/sys/devices/virtual/")) return;
+    if (!canonical.startsWith("/sys/devices/") || (!explicit && canonical.startsWith("/sys/devices/virtual/"))) return;
     const identity = await attribute(path, identityFile);
     if (!counter(identity)) throw new Error($t("status-monitor-io.text_d2e51e1fc8"));
     const values = await read(path);
     if (identity !== await attribute(path, identityFile)) throw new Error($t("status-monitor-io.text_1eda52a350"));
+    active.push(name);
     return [canonical + ":" + identity, values] as const;
   }));
   const counters = new Map(rows.filter(row => row !== undefined));
-  if (counters.size) return { at: performance.now(), counters };
+  if (counters.size) return { at: performance.now(), counters, ...(identityFile === "ifindex" && { interfaces: active.sort() }) };
 }
 
 async function attribute(entry: string, file: string) {
@@ -75,10 +79,16 @@ async function diskCounters(entry: string) {
   return values;
 }
 
-export async function readStatusIoCounters(): Promise<StatusIoCounters> {
+export function statusNetworkInterface(config?: Record<string, unknown>): string {
+  const monitor = config?.monitor;
+  const value = monitor && typeof monitor === "object" ? (monitor as Record<string, unknown>).networkInterface : undefined;
+  return typeof value === "string" && /^(?:[a-zA-Z0-9_][a-zA-Z0-9_.:@-]{0,14})?$/u.test(value) ? value : "";
+}
+
+export async function readStatusIoCounters(networkInterface = ""): Promise<StatusIoCounters> {
   if (process.platform !== "linux") return {};
   const [network, disk] = await Promise.all([
-    deviceSnapshot("/sys/class/net", "ifindex", networkCounters).catch(() => undefined),
+    deviceSnapshot("/sys/class/net", "ifindex", networkCounters, statusNetworkInterface({ monitor: { networkInterface } })).catch(() => undefined),
     deviceSnapshot("/sys/block", "diskseq", diskCounters).catch(() => undefined),
   ]);
   return { network, disk };

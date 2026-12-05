@@ -13,3 +13,5 @@
 ## 许可说明
 
 本子仓当前未单独存放独立 LICENSE 文件；各引用片段与素材按原来源各自许可及署名要求保留，详见 [README.md](README.md)。
+
+思路参考 yeyang52/yenai-plugin@0e3277b0bf7de49a63929b293f262addd3e85553（GPL-3.0），未引入 systeminformation v6，基于原生 sysfs 采样独立适配。

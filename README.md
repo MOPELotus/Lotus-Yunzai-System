@@ -23,3 +23,5 @@
 站点延迟测试默认关闭。如需开启，需在 config/system-status.yaml 中设置 networkProbesEnabled: true，同时配置 psTestSites.show: true 及对应的 psTestSites.list 列表；若需代理可显式配置 psTestSites.proxy。
 
 来源：Gitee yeyang52/yenai-plugin@9d99f62357dca212f6bc1b709095e689a2f392ed。同步范围：状态页网络探测增加15秒缓存（上限16组）、并发请求合并与后台刷新，保留既有SSRF校验、显式启用与探测超时，单次取消不影响其他等待者。
+
+可通过配置项 monitor.networkInterface（字符串）指定需要单独统计的网络接口名称（允许虚拟网卡）；留空时沿用现有物理网卡流量汇总，当指定的网卡不存在时自动回退为物理网卡汇总。修改该配置后需重启监控方可生效，生效后状态卡网络区域将通过“监控网卡”行展示当前实际统计的网卡名（指定生效时显示该网卡名，未指定或失踪回退时显示实际参与汇总的物理网卡名）。

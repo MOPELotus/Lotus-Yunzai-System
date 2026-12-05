@@ -1,5 +1,5 @@
 import { activeMemory, cpuPercent, cpuTimes } from "./status-card-data.ts";
-import { readStatusIoCounters, statusIoRates, type Rates, type StatusIoCounters } from "./status-monitor-io.ts";
+import { readStatusIoCounters, statusNetworkInterface, statusIoRates, type Rates, type StatusIoCounters } from "./status-monitor-io.ts";
 
 export interface StatusMonitorStorage {
   get(key: string): Promise<string | null | undefined>;
@@ -20,6 +20,7 @@ export interface StatusMonitorSettings {
   readonly interval: number;
   readonly limit: number;
   readonly persist: boolean;
+  readonly networkInterface?: string;
 }
 
 export const statusMonitorTtl = 12 * 3600;
@@ -42,6 +43,7 @@ export function statusMonitorSettings(config?: Record<string, unknown>): StatusM
     interval: integer(monitor?.getDataInterval, 1_000, 3_600_000, 60_000),
     limit: integer(monitor?.saveDataNumber, 1, maxSamples, 60),
     persist: monitor?.openRedisSaveData !== false,
+    ...(statusNetworkInterface(config) && { networkInterface: statusNetworkInterface(config) }),
   };
 }
 
@@ -86,7 +88,7 @@ function parseHistory(raw: string | null | undefined, now: number, limit: number
 }
 
 export function createStatusMonitor(settings: StatusMonitorSettings, {
-  storage, signal, now = Date.now, readCpu = cpuTimes, readRam = activeMemory, readIo = readStatusIoCounters, readRedisClients,
+  storage, signal, now = Date.now, readCpu = cpuTimes, readRam = activeMemory, readIo = () => readStatusIoCounters(settings.networkInterface), readRedisClients,
 }: {
   readonly storage?: StatusMonitorStorage;
   readonly signal?: AbortSignal;
@@ -97,6 +99,8 @@ export function createStatusMonitor(settings: StatusMonitorSettings, {
   readonly readRedisClients?: () => Promise<number | undefined>;
 } = {}) {
   const persistent = settings.persist ? storage : undefined;
+  const selected = statusNetworkInterface({ monitor: { networkInterface: settings.networkInterface } });
+  const storageKey = selected ? `${historyKey}:interface:${selected}` : historyKey;
   let rows: StatusMonitorSample[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: Promise<void> | undefined;
@@ -106,7 +110,7 @@ export function createStatusMonitor(settings: StatusMonitorSettings, {
   let previousIo = previous ? readCounters() : undefined;
 
   const ready = persistent && !stopped
-    ? Promise.resolve().then(() => persistent.get(historyKey)).then(raw => {
+    ? Promise.resolve().then(() => persistent.get(storageKey)).then(raw => {
       if (!stopped) rows = parseHistory(raw, now(), settings.limit);
     }).catch(() => {})
     : Promise.resolve();
@@ -132,7 +136,7 @@ export function createStatusMonitor(settings: StatusMonitorSettings, {
     const row = sample({ at, cpu, ram, network, disk, redisClients }, at);
     if (!row || (rows.at(-1)?.at ?? 0) >= row.at) return;
     rows = [...retained(at), row].slice(-settings.limit);
-    await persistent?.set(historyKey, JSON.stringify(rows), statusMonitorTtl).catch(() => {});
+    await persistent?.set(storageKey, JSON.stringify(rows), statusMonitorTtl).catch(() => {});
   }
 
   function tick(): Promise<void> {
